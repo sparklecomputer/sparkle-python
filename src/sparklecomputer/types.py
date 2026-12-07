@@ -28,7 +28,7 @@ class AudioSession(SparkleModel):
 
 class AuthenticatedPrincipal(SparkleModel):
     allowed_organization_ids: list[str] | None = None
-    """Organizations the personal access token can reach"""
+    """IDs of the organizations the personal access token can use"""
     email: str | None = None
     """The personal access token's user email"""
     organization_id: str | None = None
@@ -928,6 +928,13 @@ class CustomMomentFire(SparkleModel):
     """The version that detected it"""
 
 
+class OrganizationReference(SparkleModel):
+    id: str
+    """Organization ID"""
+    name: str
+    """The organization's name"""
+
+
 class Turn(SparkleModel):
     channel: Literal["mic", "remote"] | str
     """mic or remote"""
@@ -1675,6 +1682,7 @@ __all__ = [
     "MomentDetectedEvent",
     "MomentExamples",
     "MomentSpeaker",
+    "OrganizationReference",
     "PageInfo",
     "PlanBonus",
     "PlanCapabilities",

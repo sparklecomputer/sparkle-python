@@ -13,6 +13,7 @@ from sparklecomputer.types import (
     CustomMomentEvaluation,
     CustomMomentTemplate,
     MomentDetectedEvent,
+    OrganizationReference,
     StreamResetEvent,
     TurnInput,
     UnknownEvent,
@@ -48,6 +49,7 @@ def sync_client(sparkle: Sparkle) -> None:
         sparkle.moments.evaluate(definition={"name": "x", "when": "y"}, turns=[turn]),
         CustomMomentEvaluation,
     )
+    assert_type(sparkle.organizations.list(), Page[OrganizationReference])
 
 
 async def async_client(sparkle: AsyncSparkle) -> None:
@@ -62,6 +64,7 @@ async def async_client(sparkle: AsyncSparkle) -> None:
                     assert_type(ended.summary.moments_count, int)
                 case UnknownEvent():
                     assert_type(event.type, str)
+    assert_type(await sparkle.organizations.list(), AsyncPage[OrganizationReference])
 
 
 def organization(sparkle: Sparkle) -> None:

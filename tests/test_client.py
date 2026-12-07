@@ -327,6 +327,16 @@ class TestConfiguration:
         assert api.sent[0].path == "/me"
         assert api.sent[0].headers["X-API-Key"] == "spk_test_from_env"
 
+    def test_names_the_organization_only_when_given_one(self, connect: Connect) -> None:
+        api = MockApi(ok(), ok(), ok())
+
+        connect(api, organization_id="org_1").me.get()
+        connect(api, organization_id="").me.get()
+        connect(api).me.get()
+
+        named = [sent.headers.get("X-Organization-ID") for sent in api.sent]
+        assert named == ["org_1", None, None]
+
     def test_requires_an_api_key(self) -> None:
         for client in (Sparkle, AsyncSparkle):
             with pytest.raises(ValueError, match="SPARKLE_API_KEY"):

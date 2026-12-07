@@ -45,6 +45,7 @@ from ..types import (
     ImportConversationParams,
     ImportedConversation,
     Moment,
+    OrganizationReference,
     PlanOverview,
     ReplayedSkippedDeliveries,
     RotatedWebhookSecret,
@@ -988,6 +989,14 @@ class AsyncMe(AsyncResource):
         """The API key in use, with the company and organization it acts in."""
         return await self._http.request(
             "GET", "/me", AuthenticatedPrincipal.model_validate, timeout=timeout
+        )
+
+
+class AsyncOrganizations(AsyncResource):
+    def list(self, *, timeout: float | None = None) -> AsyncPager[OrganizationReference]:
+        """The organizations you can use, by name, all in one page. An API key gets its own."""
+        return self._http.list(
+            "/organizations", OrganizationReference, limit=None, cursor=None, timeout=timeout
         )
 
 

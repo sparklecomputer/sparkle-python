@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- `organization_id` on `Sparkle` and `AsyncSparkle`, for a personal access token when you have several
+  organizations
+- `organizations.list()`, the organizations you can use
+
 ## 0.1.0
 
 The first version:

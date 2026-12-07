@@ -96,6 +96,16 @@ class TestStream:
         assert api.sent[0].headers["Last-Event-ID"] == "4-0"
         assert api.sent[0].closed
 
+    def test_names_the_organization_only_when_given_one(self, connect: Connect) -> None:
+        ended = sse(frame("1-0", event("conversation.ended")))
+        api = MockApi(ended, ended)
+
+        list(connect(api, organization_id="org_1").conversations.stream("cnv_1"))
+        list(connect(api).conversations.stream("cnv_1"))
+
+        named = [sent.headers.get("X-Organization-ID") for sent in api.sent]
+        assert named == ["org_1", None]
+
     def test_raises_a_refusal_instead_of_reconnecting(self, connect: Connect) -> None:
         api = MockApi(
             problem(404, "not_found.conversation"),

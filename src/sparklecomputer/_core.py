@@ -51,10 +51,16 @@ class Config:
     base_url: str
     timeout: float
     max_retries: int
+    organization_id: str | None
 
     @classmethod
     def resolve(
-        cls, api_key: str | None, base_url: str | None, timeout: float, max_retries: int
+        cls,
+        api_key: str | None,
+        base_url: str | None,
+        timeout: float,
+        max_retries: int,
+        organization_id: str | None,
     ) -> Config:
         key = api_key or os.environ.get("SPARKLE_API_KEY")
         if not key:
@@ -62,17 +68,20 @@ class Config:
                 "Missing API key: pass api_key or set the SPARKLE_API_KEY environment variable."
             )
         url = base_url or os.environ.get("SPARKLE_BASE_URL") or DEFAULT_BASE_URL
-        return cls(key, url.rstrip("/"), timeout, max_retries)
+        return cls(key, url.rstrip("/"), timeout, max_retries, organization_id)
 
     def url(self, template: str, ids: Mapping[str, str | int]) -> str:
         return self.base_url + template.format_map({k: _segment(v) for k, v in ids.items()})
 
     def headers(self, accept: str) -> dict[str, str]:
-        return {
+        headers = {
             "X-API-Key": self.api_key,
             "Accept": accept,
             "User-Agent": f"sparklecomputer-python/{__version__}",
         }
+        if self.organization_id:
+            headers["X-Organization-ID"] = self.organization_id
+        return headers
 
     def request_args(
         self,

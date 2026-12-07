@@ -239,6 +239,7 @@ model's `model_extra`, and a status or kind it doesn't know is a plain string.
 | `connections.payloads.rerun(id, payload_id)`                     | `POST /connections/{id}/payloads/{payload_id}/rerun` |
 | `events.stream()`                                                | `GET /events/stream`, every test conversation        |
 | `me.get()`                                                       | `GET /me`                                            |
+| `organizations.list()`                                           | `GET /organizations`                                 |
 | `plan.get()`                                                     | `GET /plan`                                          |
 
 Every method but the two `stream`s takes `timeout`, the seconds each attempt of that call may take, in
@@ -331,7 +332,7 @@ if page.has_next_page():
 ```
 
 `connections.events.list` and `connections.payloads.list` aren't paged: they return the latest 50 in
-`items`.
+`items`. `organizations.list` returns every organization in one page.
 
 ## Errors
 
@@ -383,5 +384,17 @@ sending and to each read, so an attempt that is slow in several of them can take
 
 Create one client and share it: it keeps its connections open between calls, and threads can use it
 at once. Close it with `close()` (`aclose()` on `AsyncSparkle`) or a `with` block.
+
+A personal access token (`pat_…`) works in place of an API key. If you have several organizations, say
+which one to use with `organization_id`; `organizations.list()` finds its ID:
+
+```python
+for organization in Sparkle("pat_…").organizations.list():
+    print(organization.id, organization.name)
+
+sparkle = Sparkle("pat_…", organization_id="org_…")
+```
+
+API keys belong to one organization and don't need it.
 
 Keep live keys on your server: anyone who holds one can act for your organization.

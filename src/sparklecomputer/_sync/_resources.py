@@ -46,6 +46,7 @@ from ..types import (
     ImportConversationParams,
     ImportedConversation,
     Moment,
+    OrganizationReference,
     PlanOverview,
     ReplayedSkippedDeliveries,
     RotatedWebhookSecret,
@@ -985,6 +986,14 @@ class Me(Resource):
         """The API key in use, with the company and organization it acts in."""
         return self._http.request(
             "GET", "/me", AuthenticatedPrincipal.model_validate, timeout=timeout
+        )
+
+
+class Organizations(Resource):
+    def list(self, *, timeout: float | None = None) -> Page[OrganizationReference]:
+        """The organizations you can use, by name, all in one page. An API key gets its own."""
+        return self._http.list(
+            "/organizations", OrganizationReference, limit=None, cursor=None, timeout=timeout
         )
 
 

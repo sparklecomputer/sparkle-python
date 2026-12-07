@@ -54,6 +54,7 @@ CALLS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "listCustomMomentTemplates": lambda s, _: s.moments.templates.list(),
     "listCustomMomentVersions": lambda s, _: s.moments.versions.list("mdef_1", since=SINCE),
     "listCustomMoments": lambda s, _: s.moments.list(**PAGE),
+    "listOrganizations": lambda s, _: s.organizations.list(),
     "listWebhookDeliveries": lambda s, _: s.webhooks.deliveries.list("whs_1", **PAGE),
     "listWebhookSubscriptions": lambda s, _: s.webhooks.list(**PAGE),
     "openEventStream": lambda s, _: s.events.stream(),
