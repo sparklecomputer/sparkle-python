@@ -1,0 +1,78 @@
+version: "3"
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  setup:
+    desc: Create .venv with the SDK and its dev tools
+    cmds:
+      - python3 -m venv .venv
+      - .venv/bin/pip install --quiet --upgrade pip
+      - .venv/bin/pip install --quiet --editable . --group dev
+
+  generate:
+    desc: Regenerate the types from openapi.yaml and the sync client from the async one
+    cmds:
+      - .venv/bin/python scripts/generate.py
+
+  test:
+    desc: Type-check and run the test suite
+    cmds:
+      - .venv/bin/mypy
+      - .venv/bin/pytest --quiet
+
+  lint:
+    desc: Check the lint rules and formatting
+    cmds:
+      - .venv/bin/ruff check .
+      - .venv/bin/ruff format --check .
+
+  fmt:
+    desc: Fix the formatting and what lint can fix
+    cmds:
+      - .venv/bin/ruff check --fix .
+      - .venv/bin/ruff format .
+
+  spec:
+    desc: Fetch the API's current spec, or copy a local one (task spec -- path/to/v1.yaml), regenerate the types and test what the SDK is missing
+    cmds:
+      - '{{if .CLI_ARGS}}cp {{.CLI_ARGS}} openapi.yaml{{else}}curl --fail --silent --show-error --location --output openapi.yaml https://docs.sparkle.ai/openapi/v1.yaml{{end}}'
+      - task: generate
+      - task: test
+
+  build:
+    desc: Build the wheel and sdist into dist
+    cmds:
+      - .venv/bin/pip install --quiet --group release
+      - rm -f dist/*
+      - .venv/bin/python -m build
+      - .venv/bin/twine check --strict dist/*
+
+  release:snapshot:
+    desc: Build the package and a local snapshot release without publishing
+    cmds:
+      - task: setup
+      - task: lint
+      - task: test
+      - task: build
+      - goreleaser release --snapshot --clean
+
+  # twine asks for a PyPI API token, or reads it from TWINE_PASSWORD or the keychain.
+  release:
+    desc: Publish the tagged version to PyPI, then cut the GitHub release
+    preconditions:
+      - sh: test -z "$(git status --porcelain)"
+        msg: Commit your changes first
+      - sh: grep -qF "\"$(git describe --tags --exact-match | cut -c2-)\"" src/sparklecomputer/_version.py
+        msg: The current commit needs a tag that matches src/sparklecomputer/_version.py, such as v0.1.0
+    cmds:
+      - task: setup
+      - task: lint
+      - task: test
+      - task: build
+      - cmd: .venv/bin/twine upload --username __token__ dist/*
+        interactive: true
+      - goreleaser release --clean

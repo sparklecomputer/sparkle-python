@@ -1,0 +1,76 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sparklecomputer"
+dynamic = ["version"]
+description = "Sparkle's Python SDK: conversation events for developers, with streams and signed webhooks."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Signal from Noise, Inc." }]
+requires-python = ">=3.10"
+dependencies = [
+    "anyio>=4,<5",
+    "httpx>=0.27,<1",
+    "pydantic>=2.8,<3",
+    "typing-extensions>=4.12",
+]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://www.sparkle.ai"
+Documentation = "https://docs.sparkle.ai"
+Repository = "https://github.com/sparklecomputer/sparkle-python"
+Changelog = "https://github.com/sparklecomputer/sparkle-python/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.23",
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "pyyaml>=6.0.2",
+    # Exact: the generated files are formatted with it, and a test compares them.
+    "ruff==0.17.6",
+    "types-jsonschema",
+    "types-pyyaml",
+]
+release = ["build>=1.2", "twine>=6.1"]
+
+[tool.hatch.version]
+path = "src/sparklecomputer/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sparklecomputer"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["src", "tests", "scripts"]
+mypy_path = ["src", "scripts", "tests"]
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "E", "F", "I", "RUF", "SIM", "UP"]
+# The public API takes `timeout`, as httpx does: it bounds each attempt, not the whole call.
+ignore = ["ASYNC109"]
