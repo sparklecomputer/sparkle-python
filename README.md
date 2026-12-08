@@ -133,6 +133,58 @@ event = webhooks.verify(request.get_data(), request.headers, secret)
 
 An event can arrive more than once, retried or replayed: drop an `event.id` you already handled.
 
+A moment's event also says which call it is from: `event.data.conversation` has the conversation's `title`,
+the `metadata` you created it with, such as your own ID for the customer, and a `url` that opens it in
+Sparkle.
+
+To receive only some moments from every conversation, choose their kinds on a webhook subscription:
+
+```python
+webhook = sparkle.webhooks.create(
+    url="https://yourapp.com/hooks/sparkle",
+    events=["moment.detected"],
+    moment_kinds=["decision", "pricing_objection"],  # built-in kinds and your custom moments
+)
+sparkle.webhooks.update(webhook.id, moment_kinds=[])  # back to every moment
+```
+
+Leave out `moment_kinds` to get every moment, or in an update to keep the kinds it has.
+
+## Send moments to Slack, Zapier or another API
+
+A destination sends the moments you choose straight to another system, with no server of yours in
+between. For Slack, create an incoming webhook there and pass its URL:
+
+```python
+destination = sparkle.destinations.create(
+    preset="slack",
+    url="https://hooks.slack.com/services/…",
+    moment_kinds=["decision", "request.do"],
+)
+result = sparkle.destinations.test(destination.id)  # a test message appears in the channel
+print(result.success, result.http_status, result.response_body)
+```
+
+For any other API, write the JSON it expects. Placeholders are filled in from the moment and its call:
+
+```python
+sparkle.destinations.create(
+    name="CRM notes",
+    url="https://api.yourcrm.com/notes",
+    headers={"Authorization": "Bearer …"},  # never shown again
+    moment_kinds=["decision"],
+    min_confidence=0.8,
+    body='{"lead": "{{conversation.metadata.lead_id}}", "note": "{{moment.text}}"}',
+)
+```
+
+When a call doesn't have a piece of metadata you use, nothing is sent and the delivery says what was
+missing. `destinations.deliveries.list(id)` shows each delivery: the JSON sent and the answer.
+
+With an API key, a destination takes the moments of that key's conversations, test or live. With a personal
+access token, pass `environment`. Requests to a destination are not signed: to receive events on your own
+server, use a webhook.
+
 ## Follow every test conversation
 
 While you develop, `events.stream` sends the events of every test conversation in the organization, the
@@ -189,6 +241,10 @@ async with AsyncSparkle() as sparkle:
 | `WebhookPingEvent`         | `webhook.ping`         | Nothing                                                |
 | `UnknownEvent`             | Any other              | The JSON as it came, for a type newer than your SDK    |
 
+A conversation's own stream leaves out its metadata, since you may relay that stream to a web page: there,
+a moment's `data.conversation` is `None` and the conversation in `conversation.ended` has empty `metadata`.
+Webhooks and `events.stream` carry it.
+
 `events.stream` sends a `StreamResetEvent` (`stream.reset`) too, so it yields `StreamEvent`: an `Event`
 or that.
 
@@ -222,6 +278,7 @@ model's `model_extra`, and a status or kind it doesn't know is a plain string.
 | `moments.versions.stop_shadow(id, n)`                            | `DELETE /moments/{id}/versions/{n}/shadow`           |
 | `moments.fires.list(id, since=..., version=...)`                 | `GET /moments/{id}/fires`                            |
 | `moments.templates.list()` / `enable(name)`                      | `/moments/templates`                                 |
+| `moments.packs.list()` / `enable(name)`                          | `/moments/packs`                                     |
 | `webhooks.create(url=...)`                                       | `POST /webhooks`                                     |
 | `webhooks.get(id)` / `update(id, ...)` / `delete(id)`            | `/webhooks/{id}`                                     |
 | `webhooks.list()`                                                | `GET /webhooks`                                      |
@@ -230,6 +287,13 @@ model's `model_extra`, and a status or kind it doesn't know is a plain string.
 | `webhooks.deliveries.list(webhook_id)`                           | `GET /webhooks/{id}/deliveries`                      |
 | `webhooks.deliveries.replay(webhook_id, delivery_id)`            | `POST /webhooks/{id}/deliveries/{deliveryId}/replay` |
 | `webhooks.deliveries.replay_skipped(webhook_id)`                 | `POST /webhooks/{id}/deliveries/replay-skipped`      |
+| `destinations.create(url=..., moment_kinds=...)`                 | `POST /destinations`                                 |
+| `destinations.get(id)` / `update(id, ...)` / `delete(id)`        | `/destinations/{id}`                                 |
+| `destinations.list()`                                            | `GET /destinations`, webhooks included               |
+| `destinations.test(id)`                                          | `POST /destinations/{id}/test`                       |
+| `destinations.deliveries.list(destination_id)`                   | `GET /destinations/{id}/deliveries`                  |
+| `destinations.deliveries.replay(destination_id, delivery_id)`    | `POST /destinations/{id}/deliveries/{deliveryId}/replay` |
+| `destinations.deliveries.replay_skipped(destination_id)`         | `POST /destinations/{id}/deliveries/replay-skipped`  |
 | `connections.create(vendor=..., name=..., environment=...)`      | `POST /connections`                                  |
 | `connections.get(id)` / `update(id, ...)` / `delete(id)`         | `/connections/{id}`                                  |
 | `connections.list()`                                             | `GET /connections`                                   |
@@ -288,6 +352,21 @@ sparkle.moments.update(moment.id, status="live")
 
 A ready-made one skips both steps: `sparkle.moments.templates.list()` shows them, and
 `sparkle.moments.templates.enable("pricing_objection")` creates it live.
+
+A pack enables a set of them for one kind of call, such as meetings or insurance:
+
+```python
+for pack in sparkle.moments.packs.list().packs:
+    print(pack.name, pack.description, pack.included_in_plan)
+
+result = sparkle.moments.packs.enable("meetings")
+print([moment.name for moment in result.enabled])  # created, live now
+print([moment.name for moment in result.kept])  # yours already, left as they were
+```
+
+The `meetings` pack and its moments are on every plan; the others need a paid plan. When a template's
+`included_in_plan` is false, its `description` and `example` say what it catches, its wording comes empty,
+and enabling it fails with the code `plan.capability_required`.
 
 **Shadow version 2.** Changing the wording, timing or bar makes a new version while the live one
 keeps running. Run version 2 in shadow beside it: its moments are kept for the comparison and

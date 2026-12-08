@@ -9,6 +9,7 @@ from ._http import HttpClient
 from ._resources import (
     Connections,
     Conversations,
+    Destinations,
     Events,
     Me,
     Moments,
@@ -59,6 +60,7 @@ class Sparkle:
         )
         self.connections = Connections(self._http)
         self.conversations = Conversations(self._http)
+        self.destinations = Destinations(self._http)
         self.events = Events(self._http)
         self.me = Me(self._http)
         self.moments = Moments(self._http)

@@ -34,18 +34,22 @@ from ..types import (
     CreateCustomMomentParams,
     CreatedConnection,
     CreatedConversation,
+    CreateDestinationParams,
     CreateWebhookParams,
     CustomMoment,
     CustomMomentEvaluation,
     CustomMomentFire,
     CustomMomentTemplate,
     CustomMomentVersions,
+    Destination,
+    EnabledMomentPack,
     EvaluateCustomMomentDraftParams,
     EvaluateCustomMomentParams,
     Event,
     ImportConversationParams,
     ImportedConversation,
     Moment,
+    MomentPackList,
     OrganizationReference,
     PlanOverview,
     ReplayedSkippedDeliveries,
@@ -58,6 +62,7 @@ from ..types import (
     TurnInput,
     UpdateConnectionParams,
     UpdateCustomMomentParams,
+    UpdateDestinationParams,
     UpdateWebhookParams,
     WebhookCreated,
     WebhookDelivery,
@@ -219,6 +224,10 @@ class Conversations(Resource):
                 print(event.data.kind, event.data.text)
         ```
 
+        The conversation's metadata is left out, since you may relay this stream to a web page: a
+        moment has no `data.conversation`, and the conversation in `conversation.ended` has empty
+        `metadata`. Webhooks and `events.stream` carry it.
+
         Args:
             last_event_id: Resume after this event: a previous stream's `last_event_id`.
             idle_timeout: Reconnect when nothing arrives for this many seconds, which catches a
@@ -357,6 +366,7 @@ class Moments(Resource):
     def __init__(self, http: HttpClient) -> None:
         super().__init__(http)
         self.templates = MomentTemplates(http)
+        self.packs = MomentPacks(http)
         self.versions = MomentVersions(http)
         self.fires = MomentFires(http)
 
@@ -579,7 +589,10 @@ class MomentFires(Resource):
 
 class MomentTemplates(Resource):
     def list(self, *, timeout: float | None = None) -> builtins.list[CustomMomentTemplate]:
-        """The ready-made custom moments, each with the organization's own once it has one."""
+        """The ready-made custom moments, each with the organization's own once it has one. When
+        `included_in_plan` is false, your plan can't enable it and its wording comes empty;
+        `description` and `example` still say what it catches.
+        """
         return self._http.request(
             "GET", "/moments/templates", _TEMPLATES.validate_python, timeout=timeout
         )
@@ -591,12 +604,49 @@ class MomentTemplates(Resource):
         idempotency_key: str | None = None,
         timeout: float | None = None,
     ) -> CustomMoment:
-        """Creates the organization's custom moment from a template, live at once."""
+        """Creates the organization's custom moment from a template, live at once. One your plan
+        doesn't include is refused with `plan.capability_required`.
+        """
         return self._http.request(
             "POST",
             "/moments/templates/{key}/enable",
             CustomMoment.model_validate,
             ids={"key": name},
+            idempotency_key=idempotency_key,
+            timeout=timeout,
+        )
+
+
+class MomentPacks(Resource):
+    """Sets of ready-made custom moments for one kind of call, enabled together."""
+
+    def list(self, *, timeout: float | None = None) -> MomentPackList:
+        """Every pack with its moments, each with the organization's own once it has one.
+        A pack's `included_in_plan` says whether your plan can enable it.
+        """
+        return self._http.request(
+            "GET", "/moments/packs", MomentPackList.model_validate, timeout=timeout
+        )
+
+    def enable(
+        self,
+        name: str,
+        *,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
+    ) -> EnabledMomentPack:
+        """Creates the pack's custom moments the organization doesn't have yet, live at once. Those
+        it has are left as they are, even when draft or disabled, and listed in `kept`.
+
+        When the new ones don't all fit in your plan, or in the 25 an organization can have live,
+        none is created and the error says how many are too many. The `meetings` pack is on every
+        plan; the others need a paid one, and are refused with `plan.capability_required` on Free.
+        """
+        return self._http.request(
+            "POST",
+            "/moments/packs/{name}/enable",
+            EnabledMomentPack.model_validate,
+            ids={"name": name},
             idempotency_key=idempotency_key,
             timeout=timeout,
         )
@@ -770,6 +820,178 @@ class WebhookDeliveries(Resource):
             "/webhooks/{id}/deliveries/replay-skipped",
             ReplayedSkippedDeliveries.model_validate,
             ids={"id": webhook_id},
+            idempotency_key=idempotency_key,
+            timeout=timeout,
+        )
+
+
+class Destinations(Resource):
+    """Where moments go without a server in between: Slack, Zapier, n8n, or any API that takes a
+    JSON request.
+    """
+
+    def __init__(self, http: HttpClient) -> None:
+        super().__init__(http)
+        self.deliveries = DestinationDeliveries(http)
+
+    def create(
+        self,
+        *,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
+        **params: Unpack[CreateDestinationParams],
+    ) -> Destination:
+        """Sends each moment of the kinds in `moment_kinds` to `url`, in the JSON the other system
+        expects. Nothing is sent until a moment matches; `test` tries it now.
+
+        Requests are not signed. Each carries your `headers` and an `Idempotency-Key`, the same on
+        every attempt, to drop repeats by. `webhooks.create` sends signed events to your own backend
+        instead.
+        """
+        return self._http.request(
+            "POST",
+            "/destinations",
+            Destination.model_validate,
+            body=params,
+            idempotency_key=idempotency_key,
+            timeout=timeout,
+        )
+
+    def get(self, destination_id: str, *, timeout: float | None = None) -> Destination:
+        """One destination; a webhook's ID works too."""
+        return self._http.request(
+            "GET",
+            "/destinations/{id}",
+            Destination.model_validate,
+            ids={"id": destination_id},
+            timeout=timeout,
+        )
+
+    def list(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        timeout: float | None = None,
+    ) -> Page[Destination]:
+        """The organization's destinations, newest first. Its webhooks are among them, with the
+        `kind` `webhook`.
+        """
+        return self._http.list(
+            "/destinations", Destination, limit=limit, cursor=cursor, timeout=timeout
+        )
+
+    def update(
+        self,
+        destination_id: str,
+        *,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
+        **params: Unpack[UpdateDestinationParams],
+    ) -> Destination:
+        """Pass only the fields to change. New `headers` replace all the current ones, and `{}`
+        removes them. A webhook is changed with `webhooks.update`.
+        """
+        return self._http.request(
+            "PUT",
+            "/destinations/{id}",
+            Destination.model_validate,
+            ids={"id": destination_id},
+            body=params,
+            idempotency_key=idempotency_key,
+            timeout=timeout,
+        )
+
+    def delete(self, destination_id: str, *, timeout: float | None = None) -> None:
+        """Deletes it with its headers and deliveries. Pending deliveries are no longer sent. A
+        webhook is deleted with `webhooks.delete`.
+        """
+        self._http.request(
+            "DELETE", "/destinations/{id}", no_content, ids={"id": destination_id}, timeout=timeout
+        )
+
+    def test(
+        self,
+        destination_id: str,
+        *,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
+    ) -> TestWebhookResult:
+        """Sends it a made-up moment now, switched on or not, and returns what it answered. On
+        Slack, a message appears in the channel.
+        """
+        return self._http.request(
+            "POST",
+            "/destinations/{id}/test",
+            TestWebhookResult.model_validate,
+            ids={"id": destination_id},
+            idempotency_key=idempotency_key,
+            timeout=timeout,
+        )
+
+
+class DestinationDeliveries(Resource):
+    def list(
+        self,
+        destination_id: str,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        timeout: float | None = None,
+    ) -> Page[WebhookDelivery]:
+        """What a destination was sent, newest first: each delivery's `body` is the JSON sent, and
+        `response_body` the answer or why it failed.
+        """
+        return self._http.list(
+            "/destinations/{id}/deliveries",
+            WebhookDelivery,
+            ids={"id": destination_id},
+            limit=limit,
+            cursor=cursor,
+            timeout=timeout,
+        )
+
+    def replay(
+        self,
+        destination_id: str,
+        delivery_id: str,
+        *,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
+    ) -> WebhookDelivery:
+        """Sends a delivery's JSON again, to the destination's current URL and even while it is off,
+        as a new delivery whose `replay_of` names the original.
+
+        One that was never sent, as when a piece of metadata was missing, uses the destination's
+        current body.
+        """
+        return self._http.request(
+            "POST",
+            "/destinations/{id}/deliveries/{deliveryId}/replay",
+            WebhookDelivery.model_validate,
+            ids={"id": destination_id, "deliveryId": delivery_id},
+            idempotency_key=idempotency_key,
+            timeout=timeout,
+        )
+
+    def replay_skipped(
+        self,
+        destination_id: str,
+        *,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
+    ) -> ReplayedSkippedDeliveries:
+        """Replays, oldest first, up to 500 of the deliveries skipped while Sparkle had the
+        destination paused, each as a new delivery whose `replay_of` names it.
+
+        Call again while `has_more`; a skipped delivery already replayed is left out. Each is sent
+        even while the destination is paused: fix it and turn it back on first.
+        """
+        return self._http.request(
+            "POST",
+            "/destinations/{id}/deliveries/replay-skipped",
+            ReplayedSkippedDeliveries.model_validate,
+            ids={"id": destination_id},
             idempotency_key=idempotency_key,
             timeout=timeout,
         )

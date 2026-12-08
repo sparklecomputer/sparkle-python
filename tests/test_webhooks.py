@@ -10,7 +10,7 @@ import pytest
 from mock_api import event
 
 from sparklecomputer import SparkleSignatureError, webhooks
-from sparklecomputer.types import MomentDetectedEvent, UnknownEvent
+from sparklecomputer.types import Moment, MomentDetectedEvent, UnknownEvent
 
 SECRET = "whsec_test_secret"
 BODY = json.dumps(event("moment.detected"))
@@ -32,6 +32,7 @@ def test_returns_the_event_when_the_signature_matches(name: str, body: str | byt
     received = webhooks.verify(body, headers, SECRET)
 
     assert isinstance(received, MomentDetectedEvent)
+    assert isinstance(received.data, Moment)
     assert (received.id, received.data.conversation_id) == ("evt_1", "text")
 
 
@@ -44,6 +45,20 @@ def test_returns_an_event_of_a_type_newer_than_the_sdk() -> None:
 
     assert isinstance(received, UnknownEvent)
     assert (received.type, received.data) == ("call.transferred", {"to": "sales"})
+
+
+def test_reads_a_replayed_moment_stored_before_its_conversation_had_a_url() -> None:
+    stored = event("moment.detected")
+    del stored["data"]["conversation"]["url"]
+    body = json.dumps(stored)
+
+    received = webhooks.verify(
+        body, {"Sparkle-Signature": f"t={now()},v1={sign(now(), body)}"}, SECRET
+    )
+
+    assert isinstance(received, MomentDetectedEvent)
+    assert received.data.conversation
+    assert (received.data.conversation.title, received.data.conversation.url) == ("text", None)
 
 
 def test_rejects_a_tampered_body() -> None:

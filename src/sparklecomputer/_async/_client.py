@@ -8,6 +8,7 @@ from ._http import AsyncHttpClient
 from ._resources import (
     AsyncConnections,
     AsyncConversations,
+    AsyncDestinations,
     AsyncEvents,
     AsyncMe,
     AsyncMoments,
@@ -58,6 +59,7 @@ class AsyncSparkle:
         )
         self.connections = AsyncConnections(self._http)
         self.conversations = AsyncConversations(self._http)
+        self.destinations = AsyncDestinations(self._http)
         self.events = AsyncEvents(self._http)
         self.me = AsyncMe(self._http)
         self.moments = AsyncMoments(self._http)

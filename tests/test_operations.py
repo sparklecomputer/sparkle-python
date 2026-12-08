@@ -25,18 +25,22 @@ CALLS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "createConnection": lambda s, body: s.connections.create(**body),
     "createConversation": lambda s, body: s.conversations.create(**body),
     "createCustomMoment": lambda s, body: s.moments.create(**body),
+    "createDestination": lambda s, body: s.destinations.create(**body),
     "createWebhookSubscription": lambda s, body: s.webhooks.create(**body),
     "deleteConnection": lambda s, _: s.connections.delete("con_1"),
     "deleteConversation": lambda s, _: s.conversations.delete("cnv_1"),
     "deleteCustomMoment": lambda s, _: s.moments.delete("mdef_1"),
+    "deleteDestination": lambda s, _: s.destinations.delete("whs_1"),
     "deleteWebhookSubscription": lambda s, _: s.webhooks.delete("whs_1"),
     "enableCustomMomentTemplate": lambda s, _: s.moments.templates.enable("pricing_objection"),
+    "enableMomentPack": lambda s, _: s.moments.packs.enable("insurance"),
     "endConversation": lambda s, _: s.conversations.end("cnv_1"),
     "evaluateCustomMoment": lambda s, body: s.moments.evaluate("mdef_1", **body),
     "evaluateCustomMomentDraft": lambda s, body: s.moments.evaluate(**body),
     "getConnection": lambda s, _: s.connections.get("con_1"),
     "getConversation": lambda s, _: s.conversations.get("cnv_1"),
     "getCustomMoment": lambda s, _: s.moments.get("mdef_1"),
+    "getDestination": lambda s, _: s.destinations.get("whs_1"),
     "getMe": lambda s, _: s.me.get(),
     "getPlan": lambda s, _: s.plan.get(),
     "getWebhookSubscription": lambda s, _: s.webhooks.get("whs_1"),
@@ -54,12 +58,19 @@ CALLS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "listCustomMomentTemplates": lambda s, _: s.moments.templates.list(),
     "listCustomMomentVersions": lambda s, _: s.moments.versions.list("mdef_1", since=SINCE),
     "listCustomMoments": lambda s, _: s.moments.list(**PAGE),
+    "listDestinationDeliveries": lambda s, _: s.destinations.deliveries.list("whs_1", **PAGE),
+    "listDestinations": lambda s, _: s.destinations.list(**PAGE),
+    "listMomentPacks": lambda s, _: s.moments.packs.list(),
     "listOrganizations": lambda s, _: s.organizations.list(),
     "listWebhookDeliveries": lambda s, _: s.webhooks.deliveries.list("whs_1", **PAGE),
     "listWebhookSubscriptions": lambda s, _: s.webhooks.list(**PAGE),
     "openEventStream": lambda s, _: s.events.stream(),
     "openConversationStream": lambda s, _: s.conversations.stream("cnv_1"),
     "promoteCustomMomentVersion": lambda s, _: s.moments.versions.promote("mdef_1", 2),
+    "replayDestinationDelivery": lambda s, _: s.destinations.deliveries.replay("whs_1", "whd_1"),
+    "replaySkippedDestinationDeliveries": lambda s, _: s.destinations.deliveries.replay_skipped(
+        "whs_1"
+    ),
     "replaySkippedWebhookDeliveries": lambda s, _: s.webhooks.deliveries.replay_skipped("whs_1"),
     "replayWebhookDelivery": lambda s, _: s.webhooks.deliveries.replay("whs_1", "whd_1"),
     "rerunConnectionPayload": lambda s, _: s.connections.payloads.rerun("con_1", "iwe_1"),
@@ -69,9 +80,11 @@ CALLS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "shadowCustomMomentVersion": lambda s, _: s.moments.versions.shadow("mdef_1", 2),
     "stopCustomMomentShadow": lambda s, _: s.moments.versions.stop_shadow("mdef_1", 2),
     "testConnection": lambda s, _: s.connections.test("con_1"),
+    "testDestination": lambda s, _: s.destinations.test("whs_1"),
     "testWebhookSubscription": lambda s, _: s.webhooks.test("whs_1"),
     "updateConnection": lambda s, body: s.connections.update("con_1", **body),
     "updateCustomMoment": lambda s, body: s.moments.update("mdef_1", **body),
+    "updateDestination": lambda s, body: s.destinations.update("whs_1", **body),
     "updateWebhookSubscription": lambda s, body: s.webhooks.update("whs_1", **body),
 }
 
@@ -104,6 +117,11 @@ def test_operation(connect: Connect, operation: Any, full: bool) -> None:
     events = [example(schema, full=full) for schema in operation.events.values()]
     # A conversation's stream ends with it.
     events.sort(key=lambda event: event["type"] == "conversation.ended")
+    if operation.id == "openConversationStream":
+        # It leaves out the conversation's metadata, though the spec gives it the webhooks' schemas.
+        moment, ended = events
+        moment["data"].pop("conversation", None)
+        ended["data"]["conversation"]["metadata"] = {}
     frames = [frame(f"{n}-0", sent) for n, sent in enumerate(events)]
     api = MockApi(sse(*frames) if events else ok(full=full))
 

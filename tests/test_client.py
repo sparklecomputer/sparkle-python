@@ -302,6 +302,17 @@ class TestRequests:
 
         assert api.sent[0].body == {"started_at": "2026-12-03T15:00:00+00:00"}
 
+    def test_an_update_sends_an_empty_list_and_leaves_out_what_it_is_not_given(
+        self, connect: Connect
+    ) -> None:
+        api = MockApi(ok(), ok())
+        sparkle = connect(api)
+
+        sparkle.webhooks.update("whs_1", moment_kinds=[])
+        sparkle.webhooks.update("whs_1", is_active=True)
+
+        assert [sent.body for sent in api.sent] == [{"moment_kinds": []}, {"is_active": True}]
+
     def test_an_id_stays_one_path_segment(self, connect: Connect) -> None:
         api = MockApi(ok())
         sparkle = connect(api)

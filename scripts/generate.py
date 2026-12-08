@@ -33,10 +33,13 @@ NAMES = {
     "CustomMomentFireItem": "CustomMomentFire",
     "EvaluateDraftCustomMomentRequest": "EvaluateCustomMomentDraftParams",
     "MeetingbotSendBotRequest": "SendBotParams",
+    "MomentPacks": "MomentPackList",
     "UpdateWebhookSubscriptionRequest": "UpdateWebhookParams",
+    "WebhookCreateDestinationRequest": "CreateDestinationParams",
     "WebhookReplaySkippedResult": "ReplayedSkippedDeliveries",
     "WebhookRotateSecretRequest": "RotateWebhookSecretParams",
     "WebhookSecret": "RotatedWebhookSecret",
+    "WebhookUpdateDestinationRequest": "UpdateDestinationParams",
 }
 
 # Fields an API key's response always has, though the spec marks the credentials optional, as they
@@ -52,6 +55,13 @@ ALWAYS_SET = {
     ("WebhookCreated", "secret"),
     ("WebhookSecret", "secret"),
 }
+
+# Required fields a replayed delivery can lack: it sends the event as stored, maybe before the API
+# had the field.
+ADDED_LATER = {("MomentConversation", "url")}
+
+# Responses that extend another, so that code written for the other takes them too.
+BASES = {"MomentDetected": "Moment"}
 
 # Required fields the SDK fills in: linear16 is the only encoding.
 FILLED_IN = {("AudioCreateSessionRequest", "encoding")}
@@ -137,11 +147,13 @@ def refs(node: Any) -> Iterator[str]:
 
 
 def reachable(schemas: dict[str, Schema], roots: Iterator[str]) -> list[str]:
-    """The schemas the roots need, each after those it refers to."""
+    """The schemas the roots need, each after its base and those it refers to."""
     found: dict[str, None] = {}
 
     def visit(name: str) -> None:
         if name not in found:
+            if name in BASES:
+                visit(BASES[name])
             for ref in refs(schemas[name]):
                 visit(ref)
             found[name] = None
@@ -195,7 +207,7 @@ def docstring(text: str, indent: str = "    ") -> str:
 
 
 def render_class(name: str, schema: Schema, *, request: bool, event: str | None = None) -> str:
-    base = "TypedDict" if request else "SparkleModel"
+    base = "TypedDict" if request else python_name(BASES.get(name, "SparkleModel"))
     code = f"\n\nclass {python_name(name)}({base}):\n"
     required = schema.get("required", [])
     for field, definition in schema.get("properties", {}).items():
@@ -208,7 +220,7 @@ def render_class(name: str, schema: Schema, *, request: bool, event: str | None 
                 annotation = f"NotRequired[{annotation}]"
         elif (name, field) in ALWAYS_SET:
             annotation = annotation.removesuffix(" | None")
-        elif field not in required:
+        elif field not in required or (name, field) in ADDED_LATER:
             annotation = f"{annotation} | None = None"
         code += f"    {field}: {annotation}\n"
         if description := definition.get("description"):
@@ -219,7 +231,8 @@ def render_class(name: str, schema: Schema, *, request: bool, event: str | None 
 def render_types() -> str:
     spec = load_spec()
     schemas: dict[str, Schema] = spec["components"]["schemas"]
-    overrides = {*NAMES, *(f"{s}.{f}" for s, f in ALWAYS_SET | FILLED_IN)}
+    fields = ALWAYS_SET | ADDED_LATER | FILLED_IN
+    overrides = {*NAMES, *BASES, *BASES.values(), *(f"{s}.{f}" for s, f in fields)}
     known = {*schemas, *(f"{s}.{f}" for s in schemas for f in schemas[s].get("properties", {}))}
     if unknown := overrides - known:
         raise ValueError(f"The spec no longer has {sorted(unknown)}: update scripts/generate.py.")

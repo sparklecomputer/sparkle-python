@@ -616,22 +616,33 @@ class CustomMomentTemplate(SparkleModel):
     """The color the custom moment it creates starts with"""
     custom_moment_id: str | None
     """The organization's custom moment of this name; null until it has one"""
+    description: str
+    """What it catches, in one line"""
+    example: str
+    """A line it catches"""
     examples: MomentExamples
-    """Lines it should and should not fire on"""
+    """
+    Lines it should and should not fire on; both lists are empty when included_in_plan is false
+    """
+    included_in_plan: bool
+    """
+    Whether the company's plan can enable it. Those of the meetings pack are on every plan; the
+    others need Pro or above
+    """
     label: str
     """The display name the custom moment it creates starts with"""
     min_confidence: float
-    """The classifier's probability a turn needs to fire it"""
+    """The classifier's probability a turn needs to fire it; 0 when included_in_plan is false"""
     name: str
     """The template's key, and the name of the custom moment it creates"""
     not_when: str
-    """When it does not fire"""
+    """When it does not fire; empty when included_in_plan is false"""
     status: Literal["draft", "live", "disabled"] | str | None
     """That custom moment's status; null until it has one"""
     timing: Literal["act", "answer", "ideas"] | str
     """Its timing profile"""
     when: str
-    """When it fires"""
+    """When it fires; empty when included_in_plan is false"""
 
 
 class CustomMomentFireRef(SparkleModel):
@@ -691,6 +702,90 @@ class CustomMomentVersions(SparkleModel):
     """The shadow version against the live one since the shadow started; null with no shadow"""
     versions: list[CustomMomentVersion]
     """Every version, newest first"""
+
+
+class Destination(SparkleModel):
+    body: str | None = None
+    """
+    The JSON it sends, with your placeholders; absent when it sends the standard moment.detected
+    event
+    """
+    created_at: datetime
+    """When it was created"""
+    created_by: str
+    """Who created it"""
+    environment: Literal["test", "live"] | str
+    """
+    Whose moments it takes: test conversations' or live conversations'. Set at creation, never
+    changed
+    """
+    events: list[
+        Literal[
+            "*",
+            "moment.detected",
+            "conversation.created",
+            "conversation.ended",
+            "conversation.deleted",
+        ]
+        | str
+    ]
+    """The events it takes; always moment.detected on http"""
+    failing_since: datetime | None = None
+    """When its deliveries started failing with none succeeding since; absent while they succeed"""
+    header_names: list[str]
+    """Names of the headers you added to each request. Their values are never shown"""
+    id: str
+    """Unique destination ID; a webhook's is its subscription ID"""
+    include_imports: bool
+    """
+    Whether moments from transcripts you import are sent too; always true on a webhook. Calls from a
+    connection, such as Zoom, are sent either way
+    """
+    is_active: bool
+    """Whether it is on: false when switched off, or paused by Sparkle"""
+    kind: Literal["webhook", "http"] | str
+    """
+    webhook sends signed events to your backend, and is created and changed at /webhooks; http sends
+    the moments you choose in the shape another system expects
+    """
+    min_confidence: float
+    """The lowest confidence a moment needs to be sent, 0 to 1; 0 sends every one"""
+    moment_kinds: list[str]
+    """
+    The kinds of moment it takes, built-in kinds and custom moments' names. Empty, on a webhook
+    only, is every kind
+    """
+    name: str
+    """What you call it; empty on a webhook"""
+    organization_id: str
+    """The organization"""
+    paused_at: datetime | None = None
+    """
+    When Sparkle paused it, after three days without a successful delivery while deliveries kept
+    failing. Its moments are recorded as skipped deliveries until it is on again; absent unless
+    paused
+    """
+    preset: Literal["custom", "slack", "zapier", "n8n"] | str | None = None
+    """The system an http destination sends to; absent on a webhook"""
+    tenant_id: str
+    """The company"""
+    updated_at: datetime
+    """When it was last updated"""
+    url: str
+    """
+    Where it sends. On http only the scheme and host are shown, since whoever holds the whole URL
+    can post to it
+    """
+
+
+class EnabledMomentPack(SparkleModel):
+    enabled: list[CustomMoment]
+    """The custom moments it created, live now; empty when the organization had them all"""
+    kept: list[CustomMoment]
+    """
+    The pack's custom moments the organization already had, left as they were: one whose status is
+    draft or disabled still isn't running
+    """
 
 
 class FieldError(SparkleModel):
@@ -772,10 +867,61 @@ class Moment(SparkleModel):
     """The ids your turns were sent with, of the turns the text was merged from"""
 
 
+class MomentConversation(SparkleModel):
+    metadata: dict[str, Any]
+    """Your own data, as the conversation was created with"""
+    title: str
+    """The conversation's title; empty when it was created without one"""
+    url: str | None = None
+    """The conversation's page in the dashboard, for people signed in to your organization"""
+
+
+class MomentDetected(Moment):
+    at: float
+    """
+    When that turn ended, in seconds from the conversation's started_at, as a turn's start and end
+    are
+    """
+    classifier: str
+    """The classifier that read the turn"""
+    confidence: float
+    """The classifier's probability for the moment, 0 to 1"""
+    conversation: MomentConversation | None = None
+    """
+    The call the moment is from, on webhooks, destinations and the organization's event stream.
+    Absent on a conversation's own stream, which you may relay to a web page
+    """
+    conversation_id: str
+    """The conversation"""
+    created_at: datetime
+    """When it was recorded"""
+    definition: MomentDefinitionRef | None
+    """The custom moment type it was detected as; null for a built-in kind"""
+    id: str
+    """Unique moment ID"""
+    kind: str
+    """What happened: a built-in kind, or the name of the custom moment it was detected as"""
+    object: Literal["moment"] | str
+    """Always moment"""
+    settled_ms: int
+    """How long after the turn ended the moment was let go, in conversation time"""
+    speaker: MomentSpeaker
+    """Who said it"""
+    text: str
+    """The turn that set it off, consecutive turns of one speaker merged"""
+    title: str | None
+    """
+    A short line saying what happened, after who said it: Dana · Ship the SSO fix by Friday. Null
+    when no title was written in time
+    """
+    turn_ids: list[str]
+    """The ids your turns were sent with, of the turns the text was merged from"""
+
+
 class MomentDetectedEvent(SparkleModel):
     created_at: datetime
     """When the event happened, to the second"""
-    data: Moment
+    data: MomentDetected
     """The moment"""
     id: str
     """The event, the same on every retry and replay: use it to drop repeats"""
@@ -788,6 +934,30 @@ class MomentDetectedEvent(SparkleModel):
     """Always event"""
     type: Literal["moment.detected"]
     """The event type, which the Sparkle-Event header repeats"""
+
+
+class MomentPack(SparkleModel):
+    description: str
+    """What it catches, in one line"""
+    included_in_plan: bool
+    """
+    Whether the company's plan can enable it. The meetings pack is on every plan; the others need
+    Pro or above
+    """
+    label: str
+    """Its display name"""
+    moments: list[CustomMomentTemplate]
+    """
+    The templates it enables, each with the organization's own custom moment of its name once it has
+    one
+    """
+    name: str
+    """The pack's key"""
+
+
+class MomentPackList(SparkleModel):
+    packs: list[MomentPack]
+    """Every pack"""
 
 
 class PageInfo(SparkleModel):
@@ -806,6 +976,11 @@ class PageInfo(SparkleModel):
 class ConversationDelivery(SparkleModel):
     attempt_count: int
     """Delivery attempts made"""
+    body: str | None = None
+    """
+    The JSON an http destination is sent, its placeholders filled in. Absent on a webhook's
+    delivery, and while nothing could be sent
+    """
     completed_at: datetime | None = None
     """When it succeeded or failed for good"""
     created_at: datetime
@@ -830,7 +1005,7 @@ class ConversationDelivery(SparkleModel):
     next_retry_at: datetime | None = None
     """When the next attempt runs, if any"""
     payload: dict[str, Any]
-    """The payload sent"""
+    """The event: what a webhook is sent, and what an http destination's body is filled from"""
     replay_of: str | None = None
     """The delivery this one replays, while that delivery is kept"""
     response_body: str | None = None
@@ -971,6 +1146,11 @@ class Turn(SparkleModel):
 class WebhookDelivery(SparkleModel):
     attempt_count: int
     """Delivery attempts made"""
+    body: str | None = None
+    """
+    The JSON an http destination is sent, its placeholders filled in. Absent on a webhook's
+    delivery, and while nothing could be sent
+    """
     completed_at: datetime | None = None
     """When it succeeded or failed for good"""
     created_at: datetime
@@ -995,7 +1175,7 @@ class WebhookDelivery(SparkleModel):
     next_retry_at: datetime | None = None
     """When the next attempt runs, if any"""
     payload: dict[str, Any]
-    """The payload sent"""
+    """The event: what a webhook is sent, and what an http destination's body is filled from"""
     replay_of: str | None = None
     """The delivery this one replays, while that delivery is kept"""
     response_body: str | None = None
@@ -1043,6 +1223,11 @@ class WebhookSubscription(SparkleModel):
     """Whether the subscription is active: false when switched off, or paused by Sparkle"""
     metadata: dict[str, Any] | None = None
     """Additional metadata"""
+    moment_kinds: list[str]
+    """
+    The kinds of moment it receives moment.detected for, built-in kinds and custom moments' names;
+    empty is every kind, custom moments added later included
+    """
     organization_id: str
     """The organization"""
     paused_at: datetime | None = None
@@ -1075,6 +1260,11 @@ class PlanCapabilities(SparkleModel):
     """Data processing terms negotiated for the company"""
     metered_overage: bool
     """Live minutes past the included ones are metered instead of refused"""
+    moment_packs: bool
+    """
+    Every ready-made custom moment can be enabled, on its own or in a pack. Without it, only the
+    meetings pack and its moments can
+    """
     private_deployment: bool
     """The model runs in the company's VPC or self-hosted"""
     shadow_mode: bool
@@ -1107,7 +1297,10 @@ class PlanLimits(SparkleModel):
     concurrent_imports: int
     """Imported transcripts being read at once, test and live"""
     concurrent_test_conversations: int
-    """Test-key and dashboard conversations live at once, until each ends"""
+    """
+    Test-key and dashboard conversations running at once; one that goes quiet stops counting after
+    15 minutes
+    """
     custom_moments: int
     """
     Custom moments per organization, drafts and disabled ones included; at most 25 run live at once
@@ -1455,6 +1648,13 @@ class CreateWebhookParams(TypedDict):
     """
     metadata: NotRequired[dict[str, Any]]
     """Free-form data kept with the subscription"""
+    moment_kinds: NotRequired[list[str]]
+    """
+    Receive moment.detected for these kinds of moment only: built-in kinds, such as decision, and
+    your custom moments' names, live or not yet. Any other name is refused. Absent or empty, every
+    kind is sent, custom moments you add later included. The other events are sent as events says.
+    It needs moment.detected, or *, in events
+    """
     url: str
     """HTTP or HTTPS URL that receives the events"""
 
@@ -1589,8 +1789,65 @@ class UpdateWebhookParams(TypedDict):
     """
     metadata: NotRequired[dict[str, Any]]
     """Free-form data kept with the subscription"""
+    moment_kinds: NotRequired[list[str]]
+    """
+    Receive moment.detected for these kinds of moment only, in place of the current ones; [] goes
+    back to every kind. Leave it out to keep them. A name you add must be a built-in kind or one of
+    your custom moments. It needs moment.detected, or *, in events
+    """
     url: NotRequired[str]
     """New URL; changing it sends a webhook.ping"""
+
+
+class CreateDestinationParams(TypedDict):
+    body: NotRequired[str]
+    """
+    The JSON to send, as text, up to 16 KB. Inside its text values, write placeholders such as
+    {{moment.label}}, {{moment.title}}, {{moment.text}}, {{moment.speaker.name}},
+    {{conversation.title}}, {{conversation.url}} and {{conversation.metadata.lead_id}}. When a call
+    doesn't have a piece of metadata you use, nothing is sent and the delivery says what was
+    missing. Absent, it sends the standard moment.detected event, or on slack a ready-made message
+    """
+    environment: NotRequired[Literal["test", "live"]]
+    """
+    Whose moments it takes: test conversations' or live conversations'. It can't be changed later.
+    With an API key it is the key's environment: leave it out, or name that one. Required without an
+    API key, as with a personal access token
+    """
+    headers: NotRequired[dict[str, str]]
+    """
+    Headers to add to each request, such as Authorization, up to 20. Their values are stored
+    encrypted and never shown again
+    """
+    include_imports: NotRequired[bool]
+    """
+    Also send moments from transcripts you import, with POST /conversations/import or on the
+    dashboard. Off by default, so importing old calls doesn't send a burst of old moments. Calls
+    from a connection, such as Zoom, are always sent
+    """
+    is_active: NotRequired[bool]
+    """Whether it starts switched on; true when absent"""
+    kind: NotRequired[Literal["webhook", "http"]]
+    """http, which is also the default. webhook is refused: create webhooks with POST /webhooks"""
+    min_confidence: NotRequired[float]
+    """Send only moments at least this sure, 0 to 1; 0, the default, sends every one"""
+    moment_kinds: list[str]
+    """
+    The kinds of moment to send, at least one: built-in kinds, such as decision, and your custom
+    moments' names, live or not yet. Any other name is refused
+    """
+    name: NotRequired[str]
+    """What you call it, up to 100 characters; the preset's name when absent"""
+    preset: NotRequired[Literal["custom", "slack", "zapier", "n8n"]]
+    """
+    The system it sends to; custom when absent. It can't be changed later. slack sends a ready-made
+    message unless you write your own body. slack and custom try again for about 15 minutes when a
+    request fails, zapier and n8n for about a day
+    """
+    url: str
+    """
+    HTTPS URL that receives a POST for each matching moment. It is shown only in part afterwards
+    """
 
 
 class RotateWebhookSecretParams(TypedDict):
@@ -1599,6 +1856,44 @@ class RotateWebhookSecretParams(TypedDict):
     Seconds the replaced secret keeps signing each delivery beside the new one, so a receiver can
     switch secrets without rejecting a delivery: 0 retires it at once; 86400 (a day) when absent; at
     most 604800 (7 days)
+    """
+
+
+class UpdateDestinationParams(TypedDict):
+    body: NotRequired[str]
+    """
+    The JSON to send, as text. Empty goes back to the standard moment.detected event, or on slack to
+    the ready-made message. Deliveries already being retried keep the body they were first sent with
+    """
+    headers: NotRequired[dict[str, str]]
+    """
+    The headers to add to each request, in place of all the current ones; {} removes them. Leave it
+    out to keep them as they are, unless the url moves to another scheme, host or port: then enter
+    them again, or send {}
+    """
+    include_imports: NotRequired[bool]
+    """
+    Whether moments from transcripts you import are sent too. Calls from a connection, such as Zoom,
+    are always sent
+    """
+    is_active: NotRequired[bool]
+    """
+    Switches it on or off. true on a paused destination turns it back on; its skipped deliveries
+    stay skipped until replayed
+    """
+    min_confidence: NotRequired[float]
+    """Send only moments at least this sure, 0 to 1; 0 sends every one"""
+    moment_kinds: NotRequired[list[str]]
+    """
+    The kinds of moment to send, in place of the current ones. A name you add must be a built-in
+    kind or one of your custom moments
+    """
+    name: NotRequired[str]
+    """What you call it, up to 100 characters; empty goes back to the preset's name"""
+    url: NotRequired[str]
+    """
+    New HTTPS URL. When its scheme, host or port changes and the destination has headers, send
+    headers too: the saved ones are never sent to another address
     """
 
 
@@ -1653,6 +1948,7 @@ __all__ = [
     "CreateConnectionParams",
     "CreateConversationParams",
     "CreateCustomMomentParams",
+    "CreateDestinationParams",
     "CreateWebhookParams",
     "CreatedConnection",
     "CreatedConversation",
@@ -1670,6 +1966,8 @@ __all__ = [
     "CustomMomentVersion",
     "CustomMomentVersions",
     "DeletedConversation",
+    "Destination",
+    "EnabledMomentPack",
     "EvaluateCustomMomentDraftParams",
     "EvaluateCustomMomentParams",
     "Event",
@@ -1678,9 +1976,13 @@ __all__ = [
     "ImportProgress",
     "ImportedConversation",
     "Moment",
+    "MomentConversation",
     "MomentDefinitionRef",
+    "MomentDetected",
     "MomentDetectedEvent",
     "MomentExamples",
+    "MomentPack",
+    "MomentPackList",
     "MomentSpeaker",
     "OrganizationReference",
     "PageInfo",
@@ -1703,6 +2005,7 @@ __all__ = [
     "UnknownEvent",
     "UpdateConnectionParams",
     "UpdateCustomMomentParams",
+    "UpdateDestinationParams",
     "UpdateWebhookParams",
     "WebhookCreated",
     "WebhookDelivery",

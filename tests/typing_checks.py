@@ -12,6 +12,9 @@ from sparklecomputer.types import (
     ConversationListItem,
     CustomMomentEvaluation,
     CustomMomentTemplate,
+    Destination,
+    Moment,
+    MomentConversation,
     MomentDetectedEvent,
     OrganizationReference,
     StreamResetEvent,
@@ -50,6 +53,14 @@ def sync_client(sparkle: Sparkle) -> None:
         CustomMomentEvaluation,
     )
     assert_type(sparkle.organizations.list(), Page[OrganizationReference])
+    assert_type(
+        sparkle.destinations.create(
+            url="https://example.com/crm",
+            moment_kinds=["decision"],
+            headers={"Authorization": "Bearer x"},
+        ),
+        Destination,
+    )
 
 
 async def async_client(sparkle: AsyncSparkle) -> None:
@@ -77,3 +88,5 @@ def webhook(body: bytes, headers: dict[str, str]) -> None:
     event = webhooks.verify(body, headers, "whsec_x")
     if isinstance(event, MomentDetectedEvent):
         assert_type(event.data.turn_ids, list[str])
+        assert_type(event.data.conversation, MomentConversation | None)
+        _moment: Moment = event.data
